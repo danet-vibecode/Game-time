@@ -105,6 +105,8 @@
   .item .it-del { color: var(--red); }
   .item.old { opacity: .72; }
   .item.old.on { opacity: 1; }
+  .net { margin-left: auto; white-space: nowrap; font: 600 11px "Exo 2", sans-serif; color: var(--hint); letter-spacing: .5px; }
+  .net.ok { color: var(--green); } .net.bad { color: var(--red); }
   .cal { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
   .cal button { border: 1px solid var(--line); border-radius: 10px; padding: 10px 6px; background: rgba(255,255,255,.03);
     color: var(--text); font: 700 14px "Exo 2", sans-serif; cursor: pointer; }
@@ -121,7 +123,7 @@
   <div class="clocks" id="clocks"></div>
   <div class="sep"></div>
 
-  <h2>Инфа о мероприятии <button class="copy" id="copyBtn" hidden>📋 Копировать</button></h2>
+  <h2>Инфа о мероприятии <span class="net" id="netStatus">● …</span><button class="copy" id="copyBtn" hidden aria-label="Копировать">📋</button></h2>
   <div id="info"></div>
   <div class="sep" style="margin-top:14px"></div>
 
@@ -235,66 +237,74 @@ const infoEl = document.getElementById("info");
 const copyBtn = document.getElementById("copyBtn");
 
 const isUpcoming = (e, now = Date.now()) => e.ts > now - LIVE_FOR;
+// ---------- Общая база (Firebase Realtime Database) ----------
+const DB = "https://game-events-25adc-default-rtdb.europe-west1.firebasedatabase.app";
+const me = (() => { try { const u = tg.initDataUnsafe.user; return u ? (u.first_name || u.username || "") : ""; } catch (e) { return ""; } })();
+const deleting = new Set();
+
+const api = {
+  async put(ev) {
+    const body = { ts: ev.ts, title: ev.title || "", by: ev.by || "" };
+    const r = await fetch(`${DB}/events/${ev.id}.json`, { method: "PUT", body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status);
+  },
+  async del(id) {
+    const r = await fetch(`${DB}/events/${id}.json`, { method: "DELETE" });
+    if (!r.ok) throw new Error(r.status);
+  },
+};
+
 function prune() {
   const now = Date.now();
+  events.filter(e => e.ts <= now - KEEP_AFTER).forEach(e => {
+    if (deleting.has(e.id)) return;
+    deleting.add(e.id);
+    api.del(e.id).catch(() => deleting.delete(e.id)); // прошедшие сутки назад удаляем из базы
+  });
   events = events.filter(e => e.ts > now - KEEP_AFTER).sort((a, b) => a.ts - b.ts);
 }
 
-// Сохранение: Telegram разрешает ~4000 символов на запись, поэтому режем список на части
-const CHUNK = 3500;
-function saveEvents() {
-  const rows = events.map(e => [e.id, e.ts, e.title || ""]);
-  try { localStorage.setItem("gamevents2", JSON.stringify(rows)); } catch (e) {}
-  if (!store.cloud()) return;
-  const chunks = [];
-  let cur = [];
-  for (const r of rows) {
-    if (cur.length && JSON.stringify(cur.concat([r])).length > CHUNK) { chunks.push(cur); cur = []; }
-    cur.push(r);
-  }
-  if (cur.length) chunks.push(cur);
-  try {
-    chunks.forEach((c, i) => tg.CloudStorage.setItem("ev" + i, JSON.stringify(c)));
-    tg.CloudStorage.getItem("evn", (err, old) => {
-      const oldN = +old || 0;
-      const extra = [];
-      for (let i = chunks.length; i < oldN; i++) extra.push("ev" + i);
-      if (extra.length) tg.CloudStorage.removeItems(extra);
-      tg.CloudStorage.setItem("evn", String(chunks.length));
-    });
-  } catch (e) {}
+// Живая подписка: все изменения в базе сразу приходят всем, у кого открыто приложение
+let map = {};
+function applyMap() {
+  events = Object.entries(map || {})
+    .filter(([, v]) => v && typeof v.ts === "number")
+    .map(([id, v]) => ({ id: +id || id, ts: v.ts, title: v.title || "", by: v.by || "" }));
+  renderAll();
 }
-function rowsToEvents(rows) {
-  return (Array.isArray(rows) ? rows : []).map(r => Array.isArray(r) ? { id: r[0], ts: r[1], title: r[2] } : r)
-    .filter(e => e && typeof e.ts === "number" && e.id);
+function setPath(path, data) {
+  if (path === "/") { map = data || {}; return; }
+  const id = path.replace(/^\//, "").split("/")[0];
+  const rest = path.replace(/^\/[^/]+/, "");
+  if (!rest) { if (data === null) delete map[id]; else map[id] = data; }
+  else if (map[id]) { const k = rest.slice(1); if (data === null) delete map[id][k]; else map[id][k] = data; }
 }
-function loadEvents(cb) {
-  const fromLocal = () => {
-    let rows = null;
-    try { rows = JSON.parse(localStorage.getItem("gamevents2") || localStorage.getItem("gamevents") || "[]"); } catch (e) {}
-    cb(rowsToEvents(rows));
+function subscribe() {
+  let pollTimer = null;
+  const poll = async () => {
+    try { const r = await fetch(`${DB}/events.json`); if (r.ok) { map = (await r.json()) || {}; applyMap(); setStatus(true); } else setStatus(false); }
+    catch (e) { setStatus(false); }
   };
-  if (!store.cloud()) return fromLocal();
-  try {
-    tg.CloudStorage.getItem("evn", (err, n) => {
-      n = +n || 0;
-      if (err || !n) {
-        // старый формат (одна запись) или ничего
-        return tg.CloudStorage.getItem("gamevents", (e2, v) => {
-          let rows = null; try { rows = JSON.parse(v || "null"); } catch (e) {}
-          rows ? cb(rowsToEvents(rows)) : fromLocal();
-        });
-      }
-      const keys = Array.from({ length: n }, (_, i) => "ev" + i);
-      tg.CloudStorage.getItems(keys, (e3, vals) => {
-        if (e3 || !vals) return fromLocal();
-        let all = [];
-        keys.forEach(k => { try { all = all.concat(JSON.parse(vals[k] || "[]")); } catch (e) {} });
-        cb(rowsToEvents(all));
-      });
-    });
-  } catch (e) { fromLocal(); }
+  if (!window.EventSource) { poll(); pollTimer = setInterval(poll, 15000); return; }
+  const es = new EventSource(`${DB}/events.json`);
+  es.addEventListener("put", e => { const m = JSON.parse(e.data); setPath(m.path, m.data); applyMap(); setStatus(true); });
+  es.addEventListener("patch", e => {
+    const m = JSON.parse(e.data);
+    Object.entries(m.data || {}).forEach(([k, v]) => setPath((m.path === "/" ? "" : m.path) + "/" + k, v));
+    applyMap();
+  });
+  es.addEventListener("cancel", () => { setStatus(false); });
+  es.onerror = () => {
+    setStatus(false);
+    if (!pollTimer) { poll(); pollTimer = setInterval(poll, 15000); } // если поток не работает — опрашиваем раз в 15 секунд
+  };
+  es.onopen = () => { setStatus(true); if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } };
 }
+function setStatus(ok) {
+  const el = document.getElementById("netStatus");
+  if (el) { el.textContent = ok ? "● онлайн" : "● нет связи"; el.className = "net " + (ok ? "ok" : "bad"); }
+}
+
 function currentEvent() {
   return events.find(e => e.id === selectedId) || events.find(e => isUpcoming(e)) || events[events.length - 1] || null;
 }
@@ -316,7 +326,7 @@ function itemHtml(e, cur, archived) {
   return `<div class="item${cls}${archived ? " old" : ""}" data-id="${e.id}">
     <div class="it-main">
       <div class="it-title">${e.title ? escapeHtml(e.title) : "Без цели"}</div>
-      <div class="it-when">${when}, ${hm(myTz, d)}</div>
+      <div class="it-when">${when}, ${hm(myTz, d)}${e.by ? " · от " + escapeHtml(e.by) : ""}</div>
       ${archived ? "" : `<div class="it-cd" data-ts="${e.ts}"></div>`}
     </div>
     <button class="it-edit" data-act="edit" aria-label="Редактировать">✏️</button>
@@ -464,18 +474,22 @@ document.getElementById("createBtn").addEventListener("click", () => {
   if (!ts) return toast("Выбери дату и время");
   if (editingId) {
     const ev = events.find(x => x.id === editingId);
-    if (ev) { ev.ts = ts; ev.title = titleEl.value.trim(); selectedId = ev.id; }
+    if (ev) {
+      const upd = Object.assign({}, ev, { ts, title: titleEl.value.trim() });
+      api.put(upd).then(() => toast("Сохранено ✅ Нажми 📣, чтобы отправить в чат")).catch(() => toast("Не сохранилось — нет связи"));
+      Object.assign(ev, upd); selectedId = ev.id;
+    }
     stopEditing();
-    prune(); saveEvents(); renderAll();
+    renderAll();
     haptic("success");
-    toast("Сохранено ✅ Нажми 📣, чтобы отправить в чат");
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
-  const ev = { id: Date.now(), ts, title: titleEl.value.trim() };
+  const ev = { id: Date.now(), ts, title: titleEl.value.trim(), by: me };
   events.push(ev);
   selectedId = ev.id;
-  prune(); saveEvents(); renderAll();
+  api.put(ev).catch(() => toast("Не сохранилось — нет связи"));
+  renderAll();
   titleEl.value = "";
   haptic("success");
   share(shareText(ev));
@@ -516,9 +530,10 @@ document.getElementById("list").addEventListener("click", e => {
   if (act === "del") {
     const ok = () => {
       events = events.filter(x => x.id !== id);
+      api.del(id).catch(() => toast("Не удалилось — нет связи"));
       if (selectedId === id) selectedId = null;
       if (editingId === id) stopEditing();
-      saveEvents(); renderAll(); haptic();
+      renderAll(); haptic();
     };
     if (inTelegram && tg.showConfirm) tg.showConfirm(`Удалить «${ev.title || "ивент"}»?`, yes => yes && ok());
     else if (confirm(`Удалить «${ev.title || "ивент"}»?`)) ok();
@@ -548,10 +563,7 @@ copyBtn.addEventListener("click", async () => {
 
 // ---------- Старт ----------
 setDefaultInputs();
-loadEvents(list => {
-  events = list;
-  renderAll();
-});
+subscribe();
 tick();
 setInterval(tick, 1000);
 </script>
