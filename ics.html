@@ -18,7 +18,7 @@
 <body>
 <main>
   <h1 id="title">🎮 Время гамать</h1>
-  <p>Нажми кнопку и выбери «Добавить в Календарь»</p>
+  <p>Нажми кнопку, затем «Добавить все» или «Добавить в Календарь»</p>
   <a class="btn" id="dl" download="gamat.ics">📅 Добавить в календарь</a>
   <pre id="details"></pre>
 </main>
@@ -58,14 +58,18 @@ const ics = [
   "END:VCALENDAR",
 ].join("\r\n");
 
-const dataUrl = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
+const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+const blobUrl = URL.createObjectURL(blob);
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const btn = document.getElementById("dl");
-btn.href = dataUrl;
+btn.href = blobUrl;
 
-// На iPhone Safari сам предлагает добавить событие — открываем сразу
-if (start && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) {
-  setTimeout(() => { location.href = dataUrl; }, 300);
-}
+btn.addEventListener("click", e => {
+  if (!isApple) return; // на Android и компьютере просто скачивается файл gamat.ics
+  e.preventDefault();
+  // iPhone: открываем файл календаря — Safari показывает окно «Добавить в Календарь»
+  location.href = blobUrl;
+});
 </script>
 </body>
 </html>
