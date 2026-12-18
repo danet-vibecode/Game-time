@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Время гамать</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Exo+2:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a14;
+    --panel: #12122a;
+    --panel2: #1a1a38;
+    --line: #2c2c5a;
+    --text: #e8e8ff;
+    --hint: #7d7db0;
+    --neon: #00f0ff;
+    --pink: #ff2bd6;
+    --green: #39ff88;
+    --yellow: #ffd23f;
+    --red: #ff4d6d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; color: var(--text);
+    background:
+      radial-gradient(1200px 500px at 50% -200px, rgba(255,43,214,.18), transparent 60%),
+      radial-gradient(900px 500px at 50% 120%, rgba(0,240,255,.12), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px),
+      var(--bg);
+    background-attachment: fixed;
+    font: 16px/1.35 "Exo 2", -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { padding: 16px 14px 30px; max-width: 520px; margin: 0 auto; }
+
+  .logo { text-align: center; margin: 4px 0 14px; }
+  .logo h1 { margin: 0; font: 28px/1.1 "Russo One", sans-serif; letter-spacing: 1px;
+    background: linear-gradient(90deg, var(--neon), var(--pink)); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 10px rgba(0,240,255,.35)); }
+  .logo p { margin: 4px 0 0; color: var(--hint); font-size: 13px; letter-spacing: 3px; text-transform: uppercase; }
+
+  h2 { font: 13px "Russo One", sans-serif; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--neon); margin: 20px 4px 8px; text-shadow: 0 0 8px rgba(0,240,255,.5); }
+  h2::before { content: "▸ "; color: var(--pink); }
+
+  .panel { background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 1px solid var(--line);
+    border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,240,255,.05), 0 8px 30px rgba(0,0,0,.4); }
+  .row { display: flex; align-items: center; padding: 11px 14px; gap: 12px; }
+  .row + .row { border-top: 1px dashed var(--line); }
+  .flag { font-size: 24px; line-height: 1; width: 32px; height: 32px; display: grid; place-items: center;
+    background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 8px; }
+  .city { flex: 1; min-width: 0; }
+  .city b { display: block; font-weight: 700; letter-spacing: .3px; }
+  .city small { color: var(--hint); font-size: 13px; }
+  .clock { font: 26px "Russo One", sans-serif; font-variant-numeric: tabular-nums; color: var(--text); }
+  .clock s { text-decoration: none; font-size: 13px; color: var(--pink); margin-left: 3px; }
+
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 14px 4px; }
+  .seg button { border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; font: 600 14px "Exo 2", sans-serif;
+    background: rgba(255,255,255,.03); color: var(--text); cursor: pointer; transition: .15s; }
+  .seg button.on { border-color: var(--neon); color: var(--neon); background: rgba(0,240,255,.08);
+    box-shadow: 0 0 12px rgba(0,240,255,.35) inset, 0 0 10px rgba(0,240,255,.25); }
+  .label { padding: 10px 14px 0; font-size: 12px; color: var(--hint); letter-spacing: 1px; text-transform: uppercase; }
+  .inputs { display: flex; gap: 10px; padding: 10px 14px 12px; }
+  .inputs label { flex: 1; font-size: 12px; color: var(--hint); letter-spacing: 1px; text-transform: uppercase; }
+  input { width: 100%; margin-top: 5px; font: 600 17px "Exo 2", sans-serif; color: var(--text); color-scheme: dark;
+    background: #0d0d20; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; -webkit-appearance: none; appearance: none; outline: none; }
+  input:focus { border-color: var(--pink); box-shadow: 0 0 10px rgba(255,43,214,.35); }
+  .gamewrap { padding: 0 14px 14px; }
+  .gamewrap input { margin: 0; }
+
+  .countdown { text-align: center; padding: 16px 14px 12px; border-bottom: 1px dashed var(--line); }
+  .countdown small { display: block; color: var(--hint); font-size: 12px; letter-spacing: 3px; text-transform: uppercase; }
+  .countdown b { display: block; margin-top: 4px; font: 34px "Russo One", sans-serif; font-variant-numeric: tabular-nums;
+    color: var(--green); text-shadow: 0 0 14px rgba(57,255,136,.55); }
+  .countdown b.live { color: var(--pink); text-shadow: 0 0 14px rgba(255,43,214,.6); animation: pulse 1s infinite alternate; }
+  @keyframes pulse { to { opacity: .55; } }
+
+  .mtime { text-align: right; }
+  .mtime b { display: block; font: 22px "Russo One", sans-serif; font-variant-numeric: tabular-nums; color: var(--yellow);
+    text-shadow: 0 0 10px rgba(255,210,63,.4); }
+  .tag { display: inline-block; margin-top: 2px; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; letter-spacing: .5px; }
+  .tag.ok   { color: var(--green);  background: rgba(57,255,136,.1);  border: 1px solid rgba(57,255,136,.35); }
+  .tag.meh  { color: var(--yellow); background: rgba(255,210,63,.1);  border: 1px solid rgba(255,210,63,.35); }
+  .tag.bad  { color: var(--red);    background: rgba(255,77,109,.1);  border: 1px solid rgba(255,77,109,.35); }
+  .empty { padding: 16px 14px; color: var(--hint); }
+
+  .btns { display: flex; gap: 10px; margin-top: 14px; }
+  .btn { flex: 1; border: 0; border-radius: 12px; padding: 14px; font: 15px "Russo One", sans-serif; letter-spacing: 1px;
+    text-transform: uppercase; cursor: pointer; transition: transform .1s; }
+  .btn:active { transform: scale(.97); }
+  .btn.main { color: #0a0a14; background: linear-gradient(90deg, var(--neon), var(--pink));
+    box-shadow: 0 0 18px rgba(255,43,214,.45), 0 0 18px rgba(0,240,255,.3); }
+  .btn.ghost { color: var(--neon); background: transparent; border: 1px solid var(--neon); box-shadow: 0 0 10px rgba(0,240,255,.25) inset; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+    background: var(--panel2); border: 1px solid var(--neon); color: var(--neon); padding: 9px 16px; border-radius: 10px;
+    font: 14px "Russo One", sans-serif; opacity: 0; transition: .25s; pointer-events: none; box-shadow: 0 0 14px rgba(0,240,255,.4); }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">
+    <h1>🎮 ВРЕМЯ ГАМАТЬ</h1>
+    <p>сбор пати по всем часовым поясам</p>
+  </div>
+
+  <h2>Сейчас у пати</h2>
+  <div class="panel" id="clocks"></div>
+
+  <h2>Когда катаем</h2>
+  <div class="panel">
+    <div class="label">Время указываю по</div>
+    <div class="seg" id="citySeg"></div>
+    <div class="inputs">
+      <label>Дата<input type="date" id="mDate"></label>
+      <label>Время<input type="time" id="mTime" step="300"></label>
+    </div>
+    <div class="gamewrap">
+      <input id="mTitle" placeholder="Во что катаем? Например, Dota 2" maxlength="60">
+    </div>
+  </div>
+
+  <h2>Старт у каждого</h2>
+  <div class="panel">
+    <div class="countdown"><small>до старта</small><b id="countdown">--:--:--</b></div>
+    <div id="result"></div>
+  </div>
+
+  <div class="btns">
+    <button class="btn main" id="shareBtn">Позвать пати</button>
+    <button class="btn ghost" id="copyBtn">Копировать</button>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const CITIES = [
+  { name: "Москва", tz: "Europe/Moscow",      flag: "🇷🇺" },
+  { name: "Лондон", tz: "Europe/London",      flag: "🇬🇧" },
+  { name: "Батуми", tz: "Asia/Tbilisi",       flag: "🇬🇪" },
+  { name: "Уфа",    tz: "Asia/Yekaterinburg", flag: "🇷🇺" },
+  { name: "Токио",  tz: "Asia/Tokyo",         flag: "🇯🇵" },
+];
+
+// ---------- Telegram ----------
+const tg = window.Telegram && window.Telegram.WebApp;
+const inTelegram = !!(tg && tg.platform && tg.platform !== "unknown");
+if (inTelegram) {
+  tg.ready();
+  tg.expand();
+  try { tg.setHeaderColor("#0a0a14"); tg.setBackgroundColor("#0a0a14"); } catch (e) {}
+}
+const haptic = (type) => { try { type ? tg.HapticFeedback.notificationOccurred(type) : tg.HapticFeedback.selectionChanged(); } catch (e) {} };
+
+// ---------- Часовые пояса ----------
+function tzOffset(tz, date) {
+  const p = {};
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: tz, hour12: false, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit"
+  }).formatToParts(date).forEach(x => p[x.type] = x.value);
+  const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, (+p.hour) % 24, +p.minute, +p.second);
+  return Math.round((asUTC - date.getTime()) / 60000);
+}
+const fmt = (tz, d, opts) => new Intl.DateTimeFormat("ru-RU", Object.assign({ timeZone: tz }, opts)).format(d);
+const hm  = (tz, d) => fmt(tz, d, { hour: "2-digit", minute: "2-digit", hour12: false }).replace(/^24/, "00");
+const sec = (tz, d) => fmt(tz, d, { second: "2-digit" }).padStart(2, "0");
+const day = (tz, d) => fmt(tz, d, { weekday: "short", day: "numeric", month: "short" });
+const hourIn = (tz, d) => (+new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", hour12: false }).format(d)) % 24;
+const dayKey = (tz, d) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+const myTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+function wallToTs(tz, dateStr, timeStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const [h, mi] = timeStr.split(":").map(Number);
+  const wall = Date.UTC(y, m - 1, d, h, mi);
+  let ts = wall - tzOffset(tz, new Date(wall)) * 60000;
+  ts = wall - tzOffset(tz, new Date(ts)) * 60000;
+  return ts;
+}
+const tsToWall = (tz, ts) => ({ date: dayKey(tz, new Date(ts)), time: hm(tz, new Date(ts)) });
+
+function offsetLabel(tz, now) {
+  const diff = (tzOffset(tz, now) + now.getTimezoneOffset()) / 60;
+  if (diff === 0) return "твоё время";
+  const n = Math.abs(diff);
+  return (diff > 0 ? "+" : "−") + (Number.isInteger(n) ? n : n.toFixed(1)) + " ч";
+}
+
+// Насколько удобно играть в этот час
+function vibe(h) {
+  if (h >= 2 && h < 8)  return { cls: "bad", txt: "😴 спит" };
+  if (h >= 8 && h < 10) return { cls: "meh", txt: "☕ рано" };
+  if (h === 0 || h === 1) return { cls: "meh", txt: "🌙 поздно" };
+  return { cls: "ok", txt: "✅ в игре" };
+}
+
+// ---------- Часы ----------
+const clocksEl = document.getElementById("clocks");
+clocksEl.innerHTML = CITIES.map((c, i) => `
+  <div class="row">
+    <span class="flag">${c.flag}</span>
+    <span class="city"><b>${c.name}</b><small id="cd${i}"></small></span>
+    <span class="clock" id="ck${i}"></span>
+  </div>`).join("");
+
+const countdownEl = document.getElementById("countdown");
+function pad(n) { return String(n).padStart(2, "0"); }
+
+function tick() {
+  const now = new Date();
+  const myKey = dayKey(myTz, now);
+  CITIES.forEach((c, i) => {
+    document.getElementById("ck" + i).innerHTML = `${hm(c.tz, now)}<s>${sec(c.tz, now)}</s>`;
+    const k = dayKey(c.tz, now);
+    const note = k === myKey ? "" : (k > myKey ? " · уже завтра" : " · ещё вчера");
+    document.getElementById("cd" + i).textContent = offsetLabel(c.tz, now) + note;
+  });
+
+  const ts = currentTs();
+  if (!ts) { countdownEl.textContent = "--:--:--"; countdownEl.classList.remove("live"); return; }
+  let left = Math.round((ts - now.getTime()) / 1000);
+  if (left <= 0) {
+    countdownEl.textContent = left > -3 * 3600 ? "GO GO GO!" : "КАТКА ПРОШЛА";
+    countdownEl.classList.toggle("live", left > -3 * 3600);
+    return;
+  }
+  countdownEl.classList.remove("live");
+  const d = Math.floor(left / 86400); left %= 86400;
+  const h = Math.floor(left / 3600); left %= 3600;
+  const m = Math.floor(left / 60), s = left % 60;
+  countdownEl.textContent = (d ? d + "д " : "") + `${pad(h)}:${pad(m)}:${pad(s)}`;
+}
+
+// ---------- Катка ----------
+const store = {
+  cloud() { try { return inTelegram && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9"); } catch (e) { return false; } },
+  local(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  get(key, cb) {
+    if (this.cloud()) { try { return tg.CloudStorage.getItem(key, (err, v) => cb(err ? this.local(key) : (v || this.local(key)))); } catch (e) {} }
+    cb(this.local(key));
+  },
+  set(key, val) {
+    try { localStorage.setItem(key, val); } catch (e) {}
+    if (this.cloud()) { try { tg.CloudStorage.setItem(key, val); } catch (e) {} }
+  }
+};
+
+const segEl = document.getElementById("citySeg");
+const dateEl = document.getElementById("mDate");
+const timeEl = document.getElementById("mTime");
+const titleEl = document.getElementById("mTitle");
+const resultEl = document.getElementById("result");
+
+let cityIdx = CITIES.findIndex(c => c.tz === myTz);
+if (cityIdx < 0) cityIdx = 1;
+
+segEl.innerHTML = CITIES.map((c, i) => `<button data-i="${i}">${c.flag} ${c.name}</button>`).join("");
+segEl.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const ts = currentTs();
+  cityIdx = +b.dataset.i;
+  if (ts) { const w = tsToWall(CITIES[cityIdx].tz, ts); dateEl.value = w.date; timeEl.value = w.time; }
+  haptic();
+  render();
+});
+
+function defaultTime() {
+  const next = new Date(Math.ceil((Date.now() + 30 * 60000) / 3600000) * 3600000);
+  const w = tsToWall(CITIES[cityIdx].tz, next.getTime());
+  dateEl.value = w.date; timeEl.value = w.time;
+}
+function currentTs() {
+  if (!dateEl.value || !timeEl.value) return null;
+  return wallToTs(CITIES[cityIdx].tz, dateEl.value, timeEl.value);
+}
+
+function shareText(ts) {
+  const d = new Date(ts);
+  const game = titleEl.value.trim();
+  const head = game ? `🎮 Время гамать: ${game}!` : "🎮 Время гамать!";
+  const lines = CITIES.map(c => `${c.flag} ${c.name} — ${hm(c.tz, d)} (${day(c.tz, d)})`);
+  return `${head}\n\n${lines.join("\n")}\n\nКто в пати? 🙋`;
+}
+
+function render() {
+  [...segEl.children].forEach((b, i) => b.classList.toggle("on", i === cityIdx));
+  const ts = currentTs();
+  if (!ts) { resultEl.innerHTML = `<div class="empty">Выбери дату и время</div>`; tick(); return; }
+  const d = new Date(ts);
+  const baseKey = dayKey(CITIES[cityIdx].tz, d);
+  resultEl.innerHTML = CITIES.map(c => {
+    const k = dayKey(c.tz, d);
+    const note = k === baseKey ? "" : (k > baseKey ? " · +1 день" : " · −1 день");
+    const v = vibe(hourIn(c.tz, d));
+    return `<div class="row">
+      <span class="flag">${c.flag}</span>
+      <span class="city"><b>${c.name}</b><small>${day(c.tz, d)}${note}</small></span>
+      <span class="mtime"><b>${hm(c.tz, d)}</b><span class="tag ${v.cls}">${v.txt}</span></span>
+    </div>`;
+  }).join("");
+  store.set("gametime", JSON.stringify({ ts, title: titleEl.value, cityIdx }));
+  tick();
+}
+
+[dateEl, timeEl].forEach(el => el.addEventListener("change", render));
+[dateEl, timeEl, titleEl].forEach(el => el.addEventListener("input", render));
+
+store.get("gametime", raw => {
+  let m = null;
+  try { m = raw ? JSON.parse(raw) : null; } catch (e) {}
+  if (m && m.ts > Date.now() - 3 * 3600000) {
+    if (typeof m.cityIdx === "number" && CITIES[m.cityIdx]) cityIdx = m.cityIdx;
+    const w = tsToWall(CITIES[cityIdx].tz, m.ts);
+    dateEl.value = w.date; timeEl.value = w.time;
+    titleEl.value = m.title || "";
+  } else {
+    defaultTime();
+  }
+  render();
+});
+setInterval(tick, 1000);
+
+// ---------- Позвать пати / копировать ----------
+const toastEl = document.getElementById("toast");
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => toastEl.classList.remove("show"), 1600);
+}
+
+document.getElementById("shareBtn").addEventListener("click", () => {
+  const ts = currentTs();
+  if (!ts) return toast("Сначала выбери время");
+  const text = shareText(ts);
+  const link = "https://t.me/share/url?url=" + encodeURIComponent(text);
+  haptic("success");
+  if (inTelegram) tg.openTelegramLink(link);
+  else if (navigator.share) navigator.share({ text }).catch(() => {});
+  else window.open(link, "_blank");
+});
+
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  const ts = currentTs();
+  if (!ts) return toast("Сначала выбери время");
+  const text = shareText(ts);
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Скопировано 👾");
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast("Скопировано 👾"); } catch (e2) { toast("Не получилось скопировать"); }
+    ta.remove();
+  }
+  haptic();
+});
+</script>
+</body>
+</html>
