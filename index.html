@@ -438,7 +438,7 @@ function openApple(ev) {
 function shareText(ev) {
   const d = new Date(ev.ts);
   const lines = CITIES.map(c => `${c.flag} ${c.name} — ${hm(c.tz, d)} (${day(c.tz, d)})`);
-  return `🎮 Время гамать!${ev.title ? "\n🎯 Цель: " + ev.title : ""}\n\n${lines.join("\n")}\n\nКто в пати? 🙋`;
+  return (ev.title ? ev.title + "\n\n" : "") + lines.join("\n");
 }
 
 // ---------- Создать ивент ----------
