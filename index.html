@@ -51,16 +51,21 @@
 
   h2 { display: flex; align-items: center; justify-content: space-between; gap: 10px;
     font: 18px "Russo One", sans-serif; letter-spacing: .5px; margin: 0 0 12px; }
-  h2 .copy { border: 1px solid var(--line); background: transparent; color: var(--hint); border-radius: 8px;
+  .copy { flex: none; font-size: 16px; width: 40px; height: 40px; border: 1px solid var(--line); background: transparent; color: var(--hint); border-radius: 8px;
     font: 600 13px "Exo 2", sans-serif; padding: 5px 10px; cursor: pointer; }
 
   /* ---- Инфа о мероприятии ---- */
-  .meta { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: -4px 0 10px; }
-  .goal { font-weight: 700; color: var(--yellow); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cd { font: 15px "Russo One", sans-serif; font-variant-numeric: tabular-nums; color: var(--green); white-space: nowrap;
-    text-shadow: 0 0 10px rgba(57,255,136,.45); }
-  .cd:not(.live):not(:empty) { }
-  .cd.live { color: var(--pink); animation: pulse 1s infinite alternate; }
+  .cdrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; min-height: 44px; }
+  .goal { font-weight: 700; font-size: 17px; color: var(--yellow); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 0 10px; }
+  .cd { font: 32px/1.1 "Russo One", sans-serif; font-variant-numeric: tabular-nums; color: var(--green); white-space: nowrap;
+    text-shadow: 0 0 12px rgba(57,255,136,.45); text-align: left; }
+  .cd small { display: block; font: 600 12px "Exo 2", sans-serif; color: var(--hint); text-shadow: none; letter-spacing: 1px; text-transform: uppercase; }
+  .livebadge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+    font: 18px "Russo One", sans-serif; color: #fff; background: rgba(255,77,109,.18); border: 1.5px solid var(--red);
+    box-shadow: 0 0 14px rgba(255,77,109,.5); text-shadow: none; letter-spacing: 1px; }
+  .livebadge i { width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); animation: pulse .9s infinite alternate; }
+  .livebadge.sm { padding: 1px 8px; font: 700 11px "Exo 2", sans-serif; gap: 5px; border-width: 1px; vertical-align: middle; }
+  .livebadge.sm i { width: 6px; height: 6px; }
   @keyframes pulse { to { opacity: .5; } }
   .ev { list-style: none; margin: 0; padding: 0; }
   .ev li { display: flex; align-items: baseline; gap: 8px; padding: 7px 0; }
@@ -105,7 +110,7 @@
   .item .it-del { color: var(--red); }
   .item.old { opacity: .72; }
   .item.old.on { opacity: 1; }
-  .net { margin-left: auto; white-space: nowrap; font: 600 11px "Exo 2", sans-serif; color: var(--hint); letter-spacing: .5px; }
+  .net { text-align: center; margin-top: 18px; white-space: nowrap; font: 600 11px "Exo 2", sans-serif; color: var(--hint); letter-spacing: .5px; }
   .net.ok { color: var(--green); } .net.bad { color: var(--red); }
   .cal { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
   .cal button { border: 1px solid var(--line); border-radius: 10px; padding: 10px 6px; background: rgba(255,255,255,.03);
@@ -123,7 +128,7 @@
   <div class="clocks" id="clocks"></div>
   <div class="sep"></div>
 
-  <h2>Инфа о мероприятии <span class="net" id="netStatus">● …</span><button class="copy" id="copyBtn" hidden aria-label="Копировать">📋</button></h2>
+  <div class="cdrow"><span class="cd" id="cd"></span><button class="copy" id="copyBtn" hidden aria-label="Копировать">📋</button></div>
   <div id="info"></div>
   <div class="sep" style="margin-top:14px"></div>
 
@@ -139,6 +144,7 @@
 
   <div class="sep" style="margin-top:22px"></div>
   <div id="list"></div>
+  <div class="net" id="netStatus">● Подключение к базе данных…</div>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -302,7 +308,7 @@ function subscribe() {
 }
 function setStatus(ok) {
   const el = document.getElementById("netStatus");
-  if (el) { el.textContent = ok ? "● онлайн" : "● нет связи"; el.className = "net " + (ok ? "ok" : "bad"); }
+  if (el) { el.textContent = ok ? "● Подключено к базе данных" : "● Нет связи с базой данных"; el.className = "net " + (ok ? "ok" : "bad"); }
 }
 
 function currentEvent() {
@@ -311,9 +317,11 @@ function currentEvent() {
 function fmtLeft(ts, now) {
   let left = Math.round((ts - now) / 1000);
   if (left <= 0) return null;
-  const dd = Math.floor(left / 86400); left %= 86400;
-  const h = Math.floor(left / 3600); left %= 3600;
-  return (dd ? dd + "д " : "") + `${pad(h)}:${pad(Math.floor(left / 60))}:${pad(left % 60)}`;
+  const mins = Math.ceil(left / 60);           // без секунд, округляем вверх
+  const dd = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+  if (dd) return `${dd} д ${h} ч`;
+  if (h) return `${h} ч ${pad(m)} мин`;
+  return `${m} мин`;
 }
 
 function renderAll() { prune(); renderInfo(); renderList(); }
@@ -346,6 +354,7 @@ function renderList() {
 function renderInfo() {
   const event = currentEvent();
   if (!event) {
+    document.getElementById("cd").innerHTML = "";
     infoEl.innerHTML = `<div class="empty">Ивент ещё не создан</div>`;
     copyBtn.hidden = true;
     return;
@@ -353,7 +362,7 @@ function renderInfo() {
   copyBtn.hidden = false;
   const d = new Date(event.ts);
   infoEl.innerHTML = `
-    <div class="meta"><span class="goal">${event.title ? "🎯 " + escapeHtml(event.title) : ""}</span><span class="cd" id="cd"></span></div>
+    ${event.title ? `<div class="goal">🎯 ${escapeHtml(event.title)}</div>` : ""}
     <ul class="ev">${CITIES.map(c => `
       <li><span class="city">${c.flag} ${c.name}</span><span class="dots"></span><span class="day">${day(c.tz, d)}</span><span class="time ${vibe(hourIn(c.tz, d))}">${hm(c.tz, d)}</span></li>`).join("")}
     </ul>
@@ -361,7 +370,7 @@ function renderInfo() {
       <button id="gcalBtn">📅 Google Календарь</button>
       <button id="acalBtn">🍎 Apple Календарь</button>
     </div>
-    <div class="cal-hint">Сохрани себе, чтобы календарь напомнил о катке</div>`;
+`;
   document.getElementById("gcalBtn").onclick = () => { haptic(); openGoogle(event); };
   document.getElementById("acalBtn").onclick = () => { haptic(); openApple(event); };
   tick();
@@ -387,14 +396,14 @@ function tick() {
   if (cd && event) {
     const l = fmtLeft(event.ts, now.getTime());
     const live = !l && event.ts > now.getTime() - LIVE_FOR;
-    cd.textContent = l ? "⏳ " + l : (live ? "GO GO GO!" : "прошёл");
-    cd.classList.toggle("live", live);
+    const html = l ? `<small>через</small>${l}` : (live ? `<span class="livebadge"><i></i>ИДЁТ СЕЙЧАС</span>` : `<small>завершён</small>`);
+    if (cd.innerHTML !== html) cd.innerHTML = html;
   }
   document.querySelectorAll(".it-cd").forEach(el => {
     const l = fmtLeft(+el.dataset.ts, now.getTime());
     const live = !l && +el.dataset.ts > now.getTime() - LIVE_FOR;
-    el.textContent = l ? "через " + l : (live ? "идёт сейчас" : "прошёл");
-    el.classList.toggle("live", live);
+    const html = l ? "через " + l : (live ? `<span class="livebadge sm"><i></i>идёт сейчас</span>` : "прошёл");
+    if (el.innerHTML !== html) el.innerHTML = html;
     el.classList.toggle("past", !l && !live);
   });
   if (events.length && events[0].ts <= now.getTime() - KEEP_AFTER) renderAll();
